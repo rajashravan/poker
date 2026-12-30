@@ -11,6 +11,7 @@ import { equity } from './engine/equity'
 import { act, advance, applySettings, type GameState, legal, type Move, rebuyHero, type Settings, startHand } from './engine/game'
 import { canAddToHomeScreen, isPhone } from './state/install'
 import { loadGame, loadJSON, loadPrefs, saveGame, saveJSON, savePrefs } from './state/storage'
+import { setMuted, sound } from './state/sound'
 import { type Decision, emptyStats, recordDecision, recordHand, type Stats } from './state/stats'
 
 type Ev = { type: 'start' } | { type: 'move'; move: Move } | { type: 'advance' } | { type: 'rebuy' } | { type: 'settings'; settings: Settings }
@@ -39,7 +40,9 @@ export function App() {
   const prefs = useMemo(loadPrefs, [])
   const [beginner, setBeginner] = useState(prefs.beginner)
   const [quiz, setQuiz] = useState(prefs.quiz)
-  useEffect(() => savePrefs({ beginner, quiz }), [beginner, quiz])
+  const [soundOn, setSoundOn] = useState(prefs.sound)
+  useEffect(() => savePrefs({ beginner, quiz, sound: soundOn }), [beginner, quiz, soundOn])
+  useEffect(() => setMuted(!soundOn), [soundOn])
   const [stats, setStats] = useState<Stats>(() => loadJSON(STATS_KEY, emptyStats()))
   useEffect(() => saveJSON(STATS_KEY, stats), [stats])
   const [pending, setPending] = useState<Settings>()
@@ -83,6 +86,30 @@ export function App() {
       return () => clearTimeout(t)
     }
   }, [s, fast])
+
+  // Table sounds: compare with the last state to hear what just happened.
+  const prevState = useRef(s)
+  useEffect(() => {
+    const p = prevState.current
+    prevState.current = s
+    if (p === s) return
+    if (s.handNo !== p.handNo) {
+      sound.cards(s.players.length * 2, 0.06)
+      return
+    }
+    if (s.board.length > p.board.length) sound.cards(s.board.length - p.board.length)
+    const acted = s.log.slice(p.log.length).filter((e) => e.who >= 0).pop()
+    if (acted) {
+      const t = acted.text
+      if (t.includes('Fold')) sound.fold()
+      else if (t.includes('Check')) sound.check()
+      else if (t.includes('All-in')) sound.chips(6)
+      else if (/Raise|Bet/.test(t)) sound.chips(3)
+      else if (t.includes('Call')) sound.chips(2)
+    }
+    if (s.phase === 'done' && p.phase !== 'done' && s.result && s.result.won[0] > 0) setTimeout(() => sound.win(), 250)
+    if (s.phase === 'betting' && s.toAct === 0 && !(p.phase === 'betting' && p.toAct === 0)) setTimeout(() => sound.turn(), 200)
+  }, [s])
 
   // Count each finished hand once.
   const counted = useRef(s.phase === 'done' ? s.handNo : 0)
@@ -197,6 +224,9 @@ export function App() {
               </>
             }
           />
+          <button className="icon-btn" onClick={() => setSoundOn((v) => !v)} title={soundOn ? 'Mute sounds' : 'Turn sounds on'} aria-pressed={soundOn}>
+            <SpeakerIcon on={soundOn} />
+          </button>
           {canAddToHomeScreen && isPhone && (
             <button className="icon-btn" onClick={() => setModal('home')} title="Add to Home Screen">
               <HomeScreenIcon />
@@ -263,5 +293,14 @@ export function App() {
       )}
       {modal === 'home' && <HomeScreenModal onClose={() => setModal(undefined)} />}
     </div>
+  )
+}
+
+function SpeakerIcon({ on }: { on: boolean }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z" fill="currentColor" fillOpacity="0.25" />
+      {on ? <path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.8a6 6 0 0 1 0 8.4" /> : <path d="M11 6l3.5 4M14.5 6L11 10" />}
+    </svg>
   )
 }

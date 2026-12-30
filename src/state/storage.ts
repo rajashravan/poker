@@ -23,10 +23,11 @@ export function saveJSON(key: string, value: unknown) {
 export interface Prefs {
   beginner: boolean
   quiz: boolean
+  sound: boolean
 }
 
 const PREFS_KEY = 'river.prefs.v1'
-export const loadPrefs = () => loadJSON<Prefs>(PREFS_KEY, { beginner: true, quiz: false })
+export const loadPrefs = () => loadJSON<Prefs>(PREFS_KEY, { beginner: true, quiz: false, sound: true })
 export const savePrefs = (p: Prefs) => saveJSON(PREFS_KEY, p)
 
 const GAME_KEY = 'river.game.v1'
